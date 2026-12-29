@@ -33,7 +33,7 @@ if [ "$#" -lt 2 ]; then
     echo "Exemplo: $0 meusite.com 56"
     echo "Exemplo Laravel: $0 meusite.com 84 --laravel"
     echo ""
-    echo "Versões PHP disponíveis: 56, 74, 84"
+    echo "Versões PHP disponíveis: 56, 74, 84, 85, 86"
     exit 1
 fi
 
@@ -60,9 +60,15 @@ case $PHP_VERSION in
     84)
         PHP_SOCKET="/run/php/php8.4-fpm.sock"
         ;;
+    85)
+        PHP_SOCKET="/run/php/php8.5-fpm.sock"
+        ;;
+    86)
+        PHP_SOCKET="/run/php/php8.6-fpm.sock"
+        ;;
     *)
         echo "Erro: Versão PHP inválida: $PHP_VERSION"
-        echo "Versões disponíveis: 56, 74, 84"
+        echo "Versões disponíveis: 56, 74, 84, 85, 86"
         exit 1
         ;;
 esac

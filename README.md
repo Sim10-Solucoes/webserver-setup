@@ -97,7 +97,7 @@ exit
 
 **O que instala:**
 - Nginx (servidor web)
-- PHP 5.6, 7.4 e 8.4 com PHP-FPM e extensões
+- PHP 5.6, 7.4, 8.4, 8.5 e 8.6 com PHP-FPM e extensões (8.x com o mesmo conjunto de extensões)
 - Composer (padrão e versão específica para PHP 5.6)
 - Docker Engine + Docker Compose
 - MariaDB Server (padrão, opcional)
@@ -112,6 +112,9 @@ exit
 - Cria estrutura de diretórios em `/sistemas/apps` e `/sistemas/logs`
 - Adiciona usuário `admin` aos grupos `docker` e `www-data`
 - Configura ACLs para que `admin` tenha acesso total a `/sistemas` mantendo propriedade `www-data:www-data`
+- PHP 8.x: `upload_max_filesize` e `post_max_size` de 600M (`/etc/php/8.x/fpm/conf.d/99-sim10.ini`)
+- Pools do PHP-FPM 7.4 e 8.x com `pm.max_children = 10`, `start_servers = 3`, spare 2–5 (8.x também com `pm.max_requests = 500`)
+- Fixa o PHP padrão do sistema (`php`, `phar`, `phar.phar`, `php-fpm.sock`) no 8.4, para que versões mais novas não virem o padrão sozinhas
 
 **Uso:**
 
@@ -126,7 +129,8 @@ sudo ./setup-ec2-debian13.sh --no-mariadb
 **Versões PHP disponíveis após instalação:**
 - `php5.6` - Para aplicações legadas
 - `php7.4` - Para projetos Laravel 5.x/6.x
-- `php8.4` - Para projetos modernos Laravel 9+
+- `php8.4` - Para projetos modernos Laravel 9+ (padrão do sistema)
+- `php8.5`, `php8.6` - Versões mais recentes
 
 **Composers disponíveis:**
 - `composer` - Usa PHP padrão do sistema (8.4)
@@ -161,11 +165,12 @@ sudo ./create-site.sh exemplo.com 84 --laravel
 sudo ./create-site.sh legado.com 56           # PHP 5.6
 sudo ./create-site.sh app.com 74 --laravel    # PHP 7.4 + Laravel
 sudo ./create-site.sh novo.com 84 --laravel   # PHP 8.4 + Laravel
+sudo ./create-site.sh novo.com 86 --laravel   # PHP 8.6 + Laravel
 ```
 
 **Parâmetros:**
 - `<dominio>` - URL do site (ex: exemplo.com)
-- `<versao-php>` - Versão PHP: `56`, `74` ou `84`
+- `<versao-php>` - Versão PHP: `56`, `74`, `84`, `85` ou `86`
 - `--laravel` - (Opcional) Configura root para `/public`
 
 **Após execução:**
@@ -475,11 +480,15 @@ sudo tail -f /sistemas/logs/site.com/error.log
 php5.6 -v
 php7.4 -v
 php8.4 -v
+php8.5 -v
+php8.6 -v
 
 # Reiniciar PHP-FPM
 sudo systemctl restart php5.6-fpm
 sudo systemctl restart php7.4-fpm
 sudo systemctl restart php8.4-fpm
+sudo systemctl restart php8.5-fpm
+sudo systemctl restart php8.6-fpm
 
 # Ver status
 sudo systemctl status php8.4-fpm
