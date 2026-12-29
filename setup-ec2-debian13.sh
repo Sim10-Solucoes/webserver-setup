@@ -2,7 +2,7 @@
 set -e
 
 # Script de instalação para EC2 Debian 13
-# Instala: Nginx, PHP (5.6, 7.4, 8.4), Docker, MariaDB (padrão)
+# Instala: Nginx, PHP (5.6, 7.4, 8.4, 8.5, 8.6), Docker, MariaDB (padrão)
 # Uso: ./setup-ec2-debian13.sh [--no-mariadb]
 
 # ============================================================================
@@ -104,23 +104,49 @@ apt-get install -y \
     php7.4-intl \
     php7.4-readline
 
-# Instalar PHP 8.4 e extensões
-echo "[7/13] Instalando PHP 8.4..."
-apt-get install -y \
-    php8.4-fpm \
-    php8.4-cli \
-    php8.4-common \
-    php8.4-mysql \
-    php8.4-gd \
-    php8.4-imagick \
-    php8.4-curl \
-    php8.4-xml \
-    php8.4-mbstring \
-    php8.4-zip \
-    php8.4-bcmath \
-    php8.4-soap \
-    php8.4-intl \
-    php8.4-readline
+# Pool do PHP-FPM: ajusta os parâmetros do pm no www.conf da versão
+tune_fpm_pool() {
+    local conf="/etc/php/$1/fpm/pool.d/www.conf"
+    sed -i \
+        -e "s/^pm.max_children = .*/pm.max_children = 10/" \
+        -e "s/^pm.start_servers = .*/pm.start_servers = 3/" \
+        -e "s/^pm.min_spare_servers = .*/pm.min_spare_servers = 2/" \
+        -e "s/^pm.max_spare_servers = .*/pm.max_spare_servers = 5/" \
+        "$conf"
+    if [ -n "$2" ]; then
+        sed -i "s/^;\?pm.max_requests = .*/pm.max_requests = $2/" "$conf"
+    fi
+}
+
+tune_fpm_pool 7.4
+systemctl restart php7.4-fpm
+
+# Instalar PHP 8.x e extensões (mesmo conjunto em todas as versões)
+PHP8_VERSIONS="8.4 8.5 8.6"
+PHP8_EXTENSIONS="fpm cli common mysql gd imagick curl xml mbstring zip bcmath soap intl readline sqlite3"
+
+echo "[7/13] Instalando PHP ${PHP8_VERSIONS// /, }..."
+for v in $PHP8_VERSIONS; do
+    apt-get install -y $(for ext in $PHP8_EXTENSIONS; do echo "php$v-$ext"; done)
+
+    # Limites de upload (o client_max_body_size do Nginx fica por site)
+    cat > "/etc/php/$v/fpm/conf.d/99-sim10.ini" << 'EOF'
+[PHP]
+upload_max_filesize = 600M
+post_max_size = 600M
+EOF
+
+    tune_fpm_pool "$v" 500
+    systemctl restart "php$v-fpm"
+done
+
+# Versão padrão do sistema: cada versão nova instalada vira o padrão em modo
+# automático, o que mudaria o "php" de crons, artisan e composer sem aviso
+PHP_DEFAULT="8.4"
+update-alternatives --set php "/usr/bin/php$PHP_DEFAULT"
+update-alternatives --set phar "/usr/bin/phar$PHP_DEFAULT"
+update-alternatives --set phar.phar "/usr/bin/phar.phar$PHP_DEFAULT"
+update-alternatives --set php-fpm.sock "/run/php/php$PHP_DEFAULT-fpm.sock"
 
 # Instalar Composer
 echo "[8/13] Instalando Composer..."
@@ -207,7 +233,7 @@ systemctl start cron
 # Janela de renovação: certificados válidos por 90 dias, renova aos 30 dias restantes = 60 dias de margem
 # Verificação semanal é mais do que suficiente
 echo "   Configurando renovação automática de certificados..."
-(crontab -l 2>/dev/null || true; echo "0 3 * * 1 /usr/bin/certbot renew --quiet --nginx >> /var/log/certbot-renew.log 2>&1") | crontab -
+(crontab -l 2>/dev/null || true; echo "0 3 * * 1 /usr/bin/certbot renew --quiet --nginx --nginx-ctl /usr/sbin/nginx >> /var/log/certbot-renew.log 2>&1") | crontab -
 
 echo "✓ Certbot instalado com renovação automática (segundas-feiras às 3h)"
 echo "  Para configurar SSL: sudo certbot --nginx -d seudominio.com"
@@ -266,7 +292,7 @@ echo ""
 echo "Componentes instalados:"
 echo "------------------------"
 echo "✓ Nginx"
-echo "✓ PHP 5.6, 7.4, 8.4 com PHP-FPM"
+echo "✓ PHP 5.6, 7.4, 8.4, 8.5, 8.6 com PHP-FPM (padrão do sistema: $PHP_DEFAULT)"
 echo "✓ Composer (padrão e composer56 para PHP 5.6)"
 echo "✓ Docker + Docker Compose"
 echo "✓ Node.js + NPM (via NVM)"
@@ -283,6 +309,8 @@ echo "----------------"
 echo "PHP 5.6: /run/php/php5.6-fpm.sock"
 echo "PHP 7.4: /run/php/php7.4-fpm.sock"
 echo "PHP 8.4: /run/php/php8.4-fpm.sock"
+echo "PHP 8.5: /run/php/php8.5-fpm.sock"
+echo "PHP 8.6: /run/php/php8.6-fpm.sock"
 echo ""
 echo "Próximos passos:"
 echo "----------------"
